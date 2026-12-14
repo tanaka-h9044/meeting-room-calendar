@@ -1,0 +1,304 @@
+<title>会議室カレンダー</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+/* Layout: 日付ナビ → 南/北の2部屋を並べ、その日の予約を時刻順に縦に並べるだけ。予約は中央のシート。 */
+:root{
+  --bg:#EEF1F4; --surface:#FFFFFF; --soft:#F6F8FA; --ink:#17212B; --muted:#5F6E7E; --line:#D9E0E7;
+  --south:#B8650F; --south-bg:#FCEBD3; --south-ink:#6E3A05;
+  --north:#1C6A86; --north-bg:#D7EBF3; --north-ink:#0F4559;
+  --ok:#2B7A50; --ok-bg:#DDF1E5; --danger:#B3261E; --danger-bg:#FBE4E1;
+  --accent:#17212B; --accent-ink:#FFFFFF; --shadow:0 8px 28px rgba(23,33,43,.18);
+  --font-body:"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",Meiryo,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11171D; --surface:#19212A; --soft:#1F2832; --ink:#E7ECF1; --muted:#93A1B0; --line:#2B3641;
+  --south:#EE9A45; --south-bg:#3B2A17; --south-ink:#F4C894;
+  --north:#63B8D6; --north-bg:#15323D; --north-ink:#AEDDEC;
+  --ok:#5CC48A; --ok-bg:#16352A; --danger:#FF8A80; --danger-bg:#3D1F1D;
+  --accent:#E7ECF1; --accent-ink:#11171D; --shadow:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11171D; --surface:#19212A; --soft:#1F2832; --ink:#E7ECF1; --muted:#93A1B0; --line:#2B3641;
+  --south:#EE9A45; --south-bg:#3B2A17; --south-ink:#F4C894;
+  --north:#63B8D6; --north-bg:#15323D; --north-ink:#AEDDEC;
+  --ok:#5CC48A; --ok-bg:#16352A; --danger:#FF8A80; --danger-bg:#3D1F1D;
+  --accent:#E7ECF1; --accent-ink:#11171D; --shadow:0 8px 28px rgba(0,0,0,.5); color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55}
+*{box-sizing:border-box}
+.wrap{max-width:860px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--north);outline-offset:2px}
+h1{margin:0 0 14px;font-size:1.5rem;line-height:1.2}
+.btn{min-height:40px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:500}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.btn.primary:disabled{opacity:.4;cursor:not-allowed}
+.btn.small{min-height:36px;padding:0 12px;font-size:.9rem}
+.btn.danger{color:var(--danger);border-color:var(--danger)}
+.banner{background:var(--danger-bg);color:var(--danger);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:.92rem}
+.datebar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.datebar h2{margin:0;font-size:1.25rem;min-width:7.5em;text-align:center}
+.iconbtn{width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:1.1rem;line-height:1}
+.datebar input[type=date]{height:36px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:0 8px;color:var(--ink)}
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.room{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.room-h{display:flex;align-items:center;gap:10px}
+.room-h h3{margin:0;font-size:1.1rem;line-height:1.2;flex:1;min-width:0}
+.dir{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;font-weight:700;font-size:1.15rem;flex:none}
+.south .dir{background:var(--south-bg);color:var(--south-ink)}
+.north .dir{background:var(--north-bg);color:var(--north-ink)}
+.items{display:flex;flex-direction:column;gap:6px}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:2px 12px;align-items:center;text-align:left;width:100%;border-radius:8px;padding:8px 12px;border:1px solid}
+.south .item{background:var(--south-bg);border-color:var(--south);color:var(--south-ink)}
+.north .item{background:var(--north-bg);border-color:var(--north);color:var(--north-ink)}
+.item .tm{font-size:.9rem;font-weight:600}
+.item .who{min-width:0;overflow-wrap:anywhere}
+.item .who b{display:block}
+.item .who span{font-size:.88rem;opacity:.9}
+.pill{padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:700;background:var(--danger-bg);color:var(--danger)}
+.none{margin:0;color:var(--muted);padding:10px 2px}
+.overlay{position:fixed;inset:0;z-index:50;background:rgba(10,16,22,.5);display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--surface);width:100%;max-width:440px;max-height:92%;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:var(--shadow)}
+@media (min-width:640px){.overlay{align-items:center}.sheet{border-radius:16px}}
+.sheet h2{margin:0 0 12px;font-size:1.2rem}
+.fld{display:flex;flex-direction:column;gap:4px;margin-bottom:12px;font-size:.88rem;color:var(--muted);font-weight:500;min-width:0}
+.fld input,.fld select{height:42px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:0 10px;color:var(--ink);font-size:1rem;min-width:0;width:100%}
+.row3{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:8px}
+@media (max-width:420px){.row3{grid-template-columns:1fr 1fr}.row3 .fld:first-child{grid-column:1/-1}}
+.check{min-height:2.6em;border-radius:8px;padding:8px 12px;font-size:.9rem;margin-bottom:12px}
+.check.ok{background:var(--ok-bg);color:var(--ok)}
+.check.ng{background:var(--danger-bg);color:var(--danger)}
+.check.warn{background:var(--soft);color:var(--muted)}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.dl{display:grid;grid-template-columns:5em 1fr;gap:6px 10px;margin:0 0 14px}
+.dl dt{color:var(--muted)}.dl dd{margin:0;overflow-wrap:anywhere}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--accent);color:var(--accent-ink);padding:10px 18px;border-radius:99px;z-index:80;font-weight:500;max-width:90%}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:transparent;min-height:38px;padding:0 16px;font-weight:500}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.week{display:flex;flex-direction:column;gap:8px}
+.wd{display:grid;grid-template-columns:84px 1fr 1fr;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;align-items:start}
+.wd.today{border:2px solid var(--accent);padding:9px}
+.wd .dh{text-align:left;border:0;background:transparent;padding:0;display:flex;flex-direction:column;line-height:1.25}
+.wd .dh b{font-family:var(--font-mono);font-size:1.25rem}
+.wd .dh span{font-size:.82rem;color:var(--muted)}
+.wd.sun .dh span{color:var(--danger)}
+.wd.sat .dh span{color:var(--north)}
+.cell{display:flex;flex-direction:column;gap:4px;min-width:0}
+.cell .cl{font-size:.78rem;color:var(--muted);font-weight:700}
+.cell .free{color:var(--muted);font-size:.85rem;padding:2px 0}
+.mini{display:block;text-align:left;width:100%;border-radius:6px;padding:4px 8px;border:1px solid;font-size:.84rem;line-height:1.35;overflow-wrap:anywhere}
+.mini .tm{display:block;font-size:.76rem;font-weight:600}
+.south .mini{background:var(--south-bg);border-color:var(--south);color:var(--south-ink)}
+.north .mini{background:var(--north-bg);border-color:var(--north);color:var(--north-ink)}
+@media (max-width:560px){.wd{grid-template-columns:1fr 1fr}.wd .dh{grid-column:1/-1;flex-direction:row;gap:8px;align-items:baseline}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<div class="wrap">
+  <h1>会議室カレンダー</h1>
+  <div id="banner"></div>
+  <div class="datebar">
+    <div class="seg" role="group" aria-label="表示切り替え"><button data-act="mode" data-mode="day" id="m-day" aria-pressed="true">日</button><button data-act="mode" data-mode="week" id="m-week" aria-pressed="false">週</button></div>
+    <button class="iconbtn" data-act="prev" aria-label="前へ">‹</button>
+    <h2 id="date-label"></h2>
+    <button class="iconbtn" data-act="next" aria-label="次の日">›</button>
+    <button class="btn small" data-act="today">今日</button>
+    <input type="date" id="date-pick" aria-label="日付を選ぶ">
+  </div>
+  <div class="rooms" id="rooms"></div>
+</div>
+
+<div class="overlay" id="overlay" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+(function(){
+'use strict';
+var START=8, END=20;
+var ROOMS=[{key:'large',name:'大会議室',dir:'南',cls:'south'},{key:'medium',name:'中会議室',dir:'北',cls:'north'}];
+var WD=['日','月','火','水','木','金','土'];
+var pad=function(n){return String(n).padStart(2,'0')};
+var ymd=function(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+var parse=function(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2])};
+var addDays=function(d,n){var x=new Date(d);x.setDate(x.getDate()+n);return x};
+var toMin=function(t){var p=t.split(':').map(Number);return p[0]*60+p[1]};
+var fmt=function(m){return pad(Math.floor(m/60))+':'+pad(m%60)};
+var label=function(s){var d=parse(s);return (d.getMonth()+1)+'月'+d.getDate()+'日('+WD[d.getDay()]+')'};
+var today0=function(){var n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate())};
+var nowMin=function(){var n=new Date();return n.getHours()*60+n.getMinutes()};
+var byStart=function(a,b){return toMin(a.start)-toMin(b.start)};
+var $=function(id){return document.getElementById(id)};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+var roomOf=function(k){return ROOMS.find(function(r){return r.key===k})||ROOMS[0]};
+
+var db=null, myId=null, canEditAll=false, loaded=false, offline=false;
+var bookings=[], date=today0(), formRoom='large', mode='day';
+var savedName=''; try{savedName=localStorage.getItem('mr-name')||''}catch(e){}
+
+function canModify(b){return !b.ownerId||b.ownerId===myId||canEditAll}
+function toast(msg){var t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(function(){t.hidden=true},3000)}
+function errMsg(e){
+  var c=e&&e.code;
+  if(c==='invalid_argument')return '書き込み権限がありません。';
+  if(c==='quota_exceeded')return '保存できる上限に達しました。古い予約を取り消してください。';
+  return '保存できませんでした。もう一度お試しください。';
+}
+
+function monday(d){return addDays(d,-((d.getDay()+6)%7))}
+function render(){
+  $('m-day').setAttribute('aria-pressed',mode==='day');
+  $('m-week').setAttribute('aria-pressed',mode==='week');
+  $('rooms').className=mode==='week'?'week':'rooms';
+  if(mode==='week')renderWeek();else renderDay();
+}
+function renderWeek(){
+  var mon=monday(date), end=addDays(mon,6), t=ymd(today0()), html='';
+  $('banner').innerHTML=offline?'<div class="banner">予約データに接続できません。ログインした状態でこのページを開き直してください。</div>':'';
+  $('date-label').textContent=(mon.getMonth()+1)+'月'+mon.getDate()+'日〜'+(end.getMonth()+1)+'月'+end.getDate()+'日';
+  $('date-pick').value=ymd(date);
+  for(var i=0;i<7;i++){
+    var d=addDays(mon,i), ds=ymd(d);
+    var cells=ROOMS.map(function(r){
+      var list=bookings.filter(function(b){return b.room===r.key&&b.date===ds}).sort(byStart);
+      var inner=list.length?list.map(function(b){return '<button class="mini" data-act="detail" data-id="'+esc(b.id)+'"><span class="tm mono">'+b.start+'–'+b.end+'</span><b>'+esc(b.name)+'</b> '+esc(b.purpose)+'</button>'}).join(''):'<span class="free">'+(loaded?'空き':'…')+'</span>';
+      return '<div class="cell '+r.cls+'"><span class="cl">'+r.dir+' '+r.name+'</span>'+inner+'</div>';
+    }).join('');
+    html+='<div class="wd'+(ds===t?' today':'')+(d.getDay()===0?' sun':'')+(d.getDay()===6?' sat':'')+'"><button class="dh" data-act="gotoday" data-date="'+ds+'" aria-label="'+label(ds)+'を日表示で開く"><b>'+d.getDate()+'</b><span>'+(d.getMonth()+1)+'月 '+WD[d.getDay()]+'曜</span></button>'+cells+'</div>';
+  }
+  $('rooms').innerHTML=html;
+}
+function renderDay(){
+  var ds=ymd(date), isToday=ds===ymd(today0()), nm=nowMin();
+  $('banner').innerHTML=offline?'<div class="banner">予約データに接続できません。ログインした状態でこのページを開き直してください。</div>':'';
+  $('date-label').textContent=label(ds);
+  $('date-pick').value=ds;
+  $('rooms').innerHTML=ROOMS.map(function(r){
+    var list=bookings.filter(function(b){return b.room===r.key&&b.date===ds}).sort(byStart);
+    var rows=list.length?'<div class="items">'+list.map(function(b){
+      var busy=isToday&&toMin(b.start)<=nm&&nm<toMin(b.end);
+      return '<button class="item" data-act="detail" data-id="'+esc(b.id)+'"><span class="tm mono">'+b.start+'–'+b.end+'</span><span class="who"><b>'+esc(b.name)+'</b><span>'+esc(b.purpose)+'</span></span>'+(busy?'<span class="pill">使用中</span>':'<span></span>')+'</button>';
+    }).join('')+'</div>':'<p class="none">'+(loaded?'予約なし(終日空き)':'読み込み中…')+'</p>';
+    return '<section class="room '+r.cls+'"><div class="room-h"><span class="dir">'+r.dir+'</span><h3>'+r.name+'</h3><button class="btn primary small" data-act="book" data-room="'+r.key+'"'+(offline?' disabled':'')+'>予約する</button></div>'+rows+'</section>';
+  }).join('');
+}
+
+function openSheet(html){$('sheet').innerHTML=html;$('overlay').hidden=false}
+function closeSheet(){$('overlay').hidden=true;$('sheet').innerHTML=''}
+function timeOpts(sel){var h='';for(var m=START*60;m<=END*60;m+=30){h+='<option value="'+fmt(m)+'"'+(fmt(m)===sel?' selected':'')+'>'+fmt(m)+'</option>'}return h}
+
+function openForm(roomKey){
+  formRoom=roomKey;
+  var r=roomOf(roomKey), ds=ymd(date);
+  var n=nowMin(), s=(ds===ymd(today0()))?Math.min(Math.max(Math.ceil(n/30)*30,START*60),END*60-60):9*60;
+  openSheet(
+    '<form id="f" novalidate><h2>'+r.name+'('+r.dir+')を予約</h2>'+
+    '<label class="fld" for="f-name">使用者<input id="f-name" autocomplete="name" placeholder="例: 田中" value="'+esc(savedName)+'"></label>'+
+    '<label class="fld" for="f-purpose">用途<input id="f-purpose" placeholder="例: 週次定例 / 面接"></label>'+
+    '<div class="row3"><label class="fld" for="f-date">日付<input type="date" id="f-date" value="'+ds+'"></label>'+
+    '<label class="fld" for="f-start">開始<select id="f-start">'+timeOpts(fmt(s))+'</select></label>'+
+    '<label class="fld" for="f-end">終了<select id="f-end">'+timeOpts(fmt(Math.min(s+60,END*60)))+'</select></label></div>'+
+    '<div class="check warn" id="f-check" aria-live="polite"></div>'+
+    '<div class="actions"><button type="button" class="btn" data-act="close">キャンセル</button><button type="submit" class="btn primary" id="f-submit">予約する</button></div></form>'
+  );
+  check();
+  setTimeout(function(){($('f-name').value?$('f-purpose'):$('f-name')).focus()},30);
+}
+function read(){return {name:$('f-name').value.trim(),purpose:$('f-purpose').value.trim(),date:$('f-date').value,start:$('f-start').value,end:$('f-end').value}}
+function conflicts(v,list){
+  var s=toMin(v.start),e=toMin(v.end);
+  return list.filter(function(b){return b.room===formRoom&&b.date===v.date&&toMin(b.start)<e&&s<toMin(b.end)});
+}
+function check(){
+  var v=read(), box=$('f-check'), btn=$('f-submit'), r=roomOf(formRoom);
+  if(!v.date){box.className='check warn';box.textContent='日付を選んでください。';btn.disabled=true;return false}
+  if(toMin(v.end)<=toMin(v.start)){box.className='check ng';box.textContent='終了は開始より後にしてください。';btn.disabled=true;return false}
+  var c=conflicts(v,bookings);
+  if(c.length){var b=c[0];box.className='check ng';box.textContent=b.start+'–'+b.end+' に '+b.name+' さん('+b.purpose+')が予約済みです。別の時間か別の部屋にしてください。';btn.disabled=true;return false}
+  box.className='check ok';box.textContent=r.name+'は空いています。';btn.disabled=false;return true;
+}
+async function save(){
+  if(!db)return;
+  var v=read(), box=$('f-check'), btn=$('f-submit');
+  if(!v.name){box.className='check ng';box.textContent='使用者を入力してください。';$('f-name').focus();return}
+  if(!v.purpose){box.className='check ng';box.textContent='用途を入力してください。';$('f-purpose').focus();return}
+  if(!check())return;
+  btn.disabled=true;btn.textContent='保存中…';
+  try{
+    var snap=await db.collection('bookings').where('date','==',v.date).get();
+    var fresh=snap.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});
+    var c=conflicts(v,fresh);
+    if(c.length){var b=c[0];box.className='check ng';box.textContent='いま '+b.start+'–'+b.end+' に '+b.name+' さんの予約が入りました。時間か部屋を変えてください。';btn.textContent='予約する';return}
+    try{localStorage.setItem('mr-name',v.name)}catch(e){}
+    savedName=v.name;
+    var data={room:formRoom,name:v.name,purpose:v.purpose,date:v.date,start:v.start,end:v.end,createdAt:Date.now()};
+    if(myId)data.ownerId=myId;
+    await db.collection('bookings').add(data);
+    date=parse(v.date);closeSheet();render();toast('予約しました');
+  }catch(e){
+    box.className='check ng';box.textContent=errMsg(e);btn.disabled=false;btn.textContent='予約する';
+  }
+}
+
+function openDetail(id){
+  var b=bookings.find(function(x){return x.id===id});if(!b)return;
+  var r=roomOf(b.room), can=canModify(b);
+  openSheet('<h2>予約の内容</h2><dl class="dl"><dt>会議室</dt><dd>'+r.name+'('+r.dir+')</dd><dt>日時</dt><dd>'+label(b.date)+' <span class="mono">'+b.start+'–'+b.end+'</span></dd><dt>使用者</dt><dd>'+esc(b.name)+'</dd><dt>用途</dt><dd>'+esc(b.purpose)+'</dd></dl>'+
+    (can?'':'<div class="check warn">取り消せるのは予約した本人だけです。</div>')+
+    '<div class="actions" id="d-actions">'+(can?'<button class="btn danger" data-act="del" data-id="'+esc(b.id)+'">取り消す</button>':'')+'<button class="btn primary" data-act="close">閉じる</button></div>');
+}
+async function doDelete(id){
+  if(!db)return;
+  try{await db.doc('bookings/'+id).delete();closeSheet();toast('取り消しました')}
+  catch(e){toast(errMsg(e))}
+}
+
+document.addEventListener('click',function(e){
+  if(e.target===$('overlay')){closeSheet();return}
+  var el=e.target.closest('[data-act]');if(!el)return;
+  var a=el.dataset.act;
+  if(a==='book')openForm(el.dataset.room);
+  else if(a==='detail')openDetail(el.dataset.id);
+  else if(a==='del'){$('d-actions').innerHTML='<div class="check ng" style="flex:1 1 100%;margin:0">この予約を取り消します。よろしいですか?</div><button class="btn danger" data-act="delgo" data-id="'+esc(el.dataset.id)+'">取り消す</button><button class="btn" data-act="close">やめる</button>'}
+  else if(a==='delgo')doDelete(el.dataset.id);
+  else if(a==='close')closeSheet();
+  else if(a==='prev'){date=addDays(date,mode==='week'?-7:-1);render()}
+  else if(a==='next'){date=addDays(date,mode==='week'?7:1);render()}
+  else if(a==='today'){date=today0();render()}
+  else if(a==='mode'){mode=el.dataset.mode;render()}
+  else if(a==='gotoday'){date=parse(el.dataset.date);mode='day';render()}
+});
+document.addEventListener('change',function(e){
+  if(e.target.id==='date-pick'){if(e.target.value){date=parse(e.target.value);render()}return}
+  if(e.target.closest&&e.target.closest('#f')){
+    if(e.target.id==='f-start'){var s=toMin($('f-start').value);if(toMin($('f-end').value)<=s)$('f-end').value=fmt(Math.min(s+60,END*60))}
+    check();
+  }
+});
+document.addEventListener('input',function(e){if(e.target.closest&&e.target.closest('#f'))check()});
+document.addEventListener('submit',function(e){e.preventDefault();if(e.target.id==='f')save()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&!$('overlay').hidden)closeSheet()});
+
+render();
+setInterval(function(){if(!document.hidden)render()},60000);
+(async function(){
+  var c=window.claude, user=null;
+  if(c&&c.use){
+    try{db=await c.use('db')}catch(e){db=null}
+    try{user=await c.use('user')}catch(e){user=null}
+  }
+  if(user){
+    try{myId=await user.id()}catch(e){}
+    try{canEditAll=!!(await user.canEdit())}catch(e){}
+  }
+  if(!db){offline=true;loaded=true;render();return}
+  db.collection('bookings').where('date','>=',ymd(addDays(today0(),-14))).onSnapshot(function(snap){
+    bookings=snap.docs.map(function(d){return Object.assign({},d.data(),{id:d.id})});
+    loaded=true;render();
+  },function(){offline=true;loaded=true;render()});
+})();
+})();
+</script>
